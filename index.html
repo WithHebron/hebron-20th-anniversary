@@ -345,6 +345,8 @@
   </style>
 </head>
 <body>
+  <audio id="bgmAudio" src="assets/audio/sound.wav" loop preload="auto"></audio>
+
   <main id="game">
     <div id="stage">
       <canvas id="cv" width="320" height="160"></canvas>
@@ -358,7 +360,7 @@
         </div>
         <div id="topR">
           <div id="loc"></div>
-          <button id="snd" title="효과음 켜기/끄기">🔊</button>
+          <button id="snd" title="소리 켜기/끄기">🔊</button>
         </div>
       </div>
       <div id="bub"></div>
@@ -418,7 +420,7 @@
     let lastHint = '', tr = '', chT = 0, warn = '';
     let cur = -1, q = [], qi = 0, choosing = 0, vis = [], after = null;
     let ovFn = null, idleT = 0, bs = '', bt = '', lastClock = '';
-    let cutScene = '', surgeryX = 420; // 수술실 문과 의자의 고정 월드 좌표
+    let cutScene = '', surgeryX = 420;
     let pos = { d: 0, g: 0, c: 0, b: 0 };
 
     const OFF = { d: 14, g: 28, c: 46, b: 58 };
@@ -429,8 +431,81 @@
     vg.addColorStop(0, 'rgba(10, 20, 10, 0.45)');
     vg.addColorStop(1, 'rgba(10, 20, 10, 0)');
 
-    /* ---------- 레트로 효과음 (Web Audio API) ---------- */
+    /* ---------- 외부 캐릭터 스프라이트 로더 ---------- */
+    const SPR = {};
+    function loadImg(key, src) {
+      const img = new Image();
+      img.onload = () => { SPR[key] = img; };
+      img.onerror = () => {};
+      img.src = src;
+    }
+
+    const ANIM_CHARS = ['chantha', 'dara', 'grandmother', 'maya', 'sophea', 'vireak'];
+    const ANIM_ACTS = ['sit', 'surprised', 'talk', 'walk'];
+    ANIM_CHARS.forEach(ch => {
+      ANIM_ACTS.forEach(act => {
+        loadImg(`${ch}_${act}`, `assets/animations/${ch}_${act}.png`);
+      });
+    });
+
+    const CHAR_FILES = [
+      'andmother', 'chantha', 'dara', 'dr_sina', 'kong',
+      'maya', 'maya_nurse', 'nary_nurse', 'sophea', 'vireak'
+    ];
+    CHAR_FILES.forEach(nm => {
+      loadImg(`char_${nm}`, `assets/characters/${nm}.png`);
+    });
+
+    function getSpriteKey(c, opts = {}) {
+      const { moving = false, talking = false, sitting = false, surprised = false, isNurseMaya = false } = opts;
+      let base = null;
+      if (c === ME) base = isNurseMaya ? 'maya_nurse' : 'maya';
+      else if (c === NURSE_MAYA) base = 'maya_nurse';
+      else if (c === DA) base = 'dara';
+      else if (c === GR) base = 'grandmother';
+      else if (c === SO) base = 'sophea';
+      else if (c === CH) base = 'chantha';
+      else if (c === DR) base = 'dr_sina';
+      else if (c === NU) base = 'nary_nurse';
+
+      if (base && ANIM_CHARS.includes(base)) {
+        const act = surprised ? 'surprised' : sitting ? 'sit' : talking ? 'talk' : moving ? 'walk' : 'walk';
+        if (SPR[`${base}_${act}`]) return `${base}_${act}`;
+      }
+      if (base && SPR[`char_${base}`]) return `char_${base}`;
+      return null;
+    }
+
+    function drawSprite(img, x, y, targetW, targetH, d, m) {
+      const bob = m ? Math.abs(Math.sin(T / 5)) * 2 : 0;
+      const dx = Math.round(x);
+      const dy = Math.round(y - targetH - bob);
+      g.save();
+      if (d < 0) {
+        g.translate(dx + targetW, dy);
+        g.scale(-1, 1);
+        g.drawImage(img, 0, 0, targetW, targetH);
+      } else {
+        g.drawImage(img, dx, dy, targetW, targetH);
+      }
+      g.restore();
+      return true;
+    }
+
+    /* ---------- 배경음악 (assets/audio/sound.wav) & 효과음 ---------- */
     let ac = null, muted = 0;
+    const bgmEl = $('bgmAudio');
+    bgmEl.volume = 0.35;
+
+    function syncBgm() {
+      if (!bgmEl) return;
+      if (muted) {
+        bgmEl.pause();
+        return;
+      }
+      const p = bgmEl.play();
+      if (p && p.catch) p.catch(() => {});
+    }
 
     function sfx(type) {
       if (muted) return;
@@ -480,10 +555,15 @@
     $('snd').onclick = () => {
       muted = !muted;
       $('snd').textContent = muted ? '🔇' : '🔊';
-      if (!muted) auStart();
+      if (!muted) {
+        auStart();
+        syncBgm();
+      } else {
+        bgmEl.pause();
+      }
     };
 
-    /* ---------- 환경음·배경음 (Web Audio API 실시간 생성, 외부 파일 없음) ---------- */
+    /* ---------- 환경음 (Web Audio API) ---------- */
     const AU = { ready: 0, master: null, L: {}, nb: null, nx: {}, step: 0, apply: 0, eng: null, bgmIn: null, bs: 0, mi: 4 };
     const PENTA = [0, 2, 4, 7, 9];
     const hz = m => 440 * Math.pow(2, (m - 69) / 12);
@@ -497,7 +577,6 @@
       return ac;
     }
 
-    // 핑크 노이즈 버퍼 (바람·공조·도시 소음의 재료)
     function auNoiseBuf() {
       if (AU.nb) return AU.nb;
       const len = Math.floor(ac.sampleRate * 3);
@@ -543,7 +622,6 @@
         L[k] = x;
       });
 
-      // 바람: 대역통과 노이즈 + 느린 LFO
       {
         const sr = auLoopNoise(), bp = c.createBiquadFilter(), lfo = c.createOscillator(), lg = c.createGain();
         bp.type = 'bandpass';
@@ -558,7 +636,6 @@
         sr.start(0, Math.random() * 2);
         lfo.start();
       }
-      // 실내 공조음: 낮은 정현파 + 저역 노이즈
       {
         [55, 110, 165].forEach((f, i) => {
           const o = c.createOscillator(), gg = c.createGain();
@@ -575,7 +652,6 @@
         lp.connect(L.hum);
         sr.start(0, Math.random() * 2);
       }
-      // 도시 소음: 낮은 대역 노이즈
       {
         const sr = auLoopNoise(), bp = c.createBiquadFilter();
         bp.type = 'bandpass';
@@ -585,7 +661,6 @@
         bp.connect(L.city);
         sr.start(0, Math.random() * 2);
       }
-      // 엔진: 톱니파 + 저역 필터 + 떨림
       {
         const o = c.createOscillator(), lp = c.createBiquadFilter(), tr = c.createGain(), lfo = c.createOscillator(), lg = c.createGain();
         o.type = 'sawtooth';
@@ -604,7 +679,6 @@
         lfo.start();
         AU.eng = o;
       }
-      // 배경음 에코
       {
         const dl = c.createDelay(1.0), fb = c.createGain(), lp = c.createBiquadFilter();
         dl.delayTime.value = 0.42;
@@ -622,7 +696,6 @@
       AU.ready = 1;
     }
 
-    /* 개별 소리 (t = 재생 시작 시각) */
     function vBird(t) {
       const f0 = 2300 + Math.random() * 1700, n = 2 + Math.floor(Math.random() * 3);
       for (let i = 0; i < n; i++) {
@@ -641,7 +714,7 @@
     }
 
     function vRooster(t) {
-      const o = ac.createOscillator(), lp = ac.createBiquadFilter(), gn = ac.createGain();
+      const o = ac.createOscillator(), lp = c.createBiquadFilter(), gn = ac.createGain();
       const fs = [380, 640, 560, 720, 520, 330], ds = [0, 0.18, 0.45, 0.7, 1.05, 1.5];
       o.type = 'sawtooth';
       lp.type = 'lowpass';
@@ -768,7 +841,6 @@
     }
     const c2 = () => ac.createBiquadFilter();
 
-    // 현재 장면에 맞는 소리 구성
     function auEnv() {
       const thIdx = cutScene === 'epilogue_village' ? 0 : cutScene === 'epilogue_hosp' ? 2 : cutScene === 'surgery' ? 3 : S[idx].th;
       const indoor = !!TH[thIdx].in;
@@ -792,7 +864,6 @@
       };
     }
 
-    // 레이어별 음량 (오프라인 렌더로 측정해 보정한 값. 전체를 키우거나 줄이려면 이 숫자들을 같은 비율로 조절)
     const AUV = { wind: 0.084, hum: 0.015, city: 0.087, engine: 0.061, birds: 0.05, night: 0.037, fx: 0.03, bgm: 0.064 };
 
     function auApply(e, now, tc) {
@@ -807,6 +878,10 @@
       set('fx', e.fx);
       set('bgm', e.bgm);
       AU.eng.frequency.setTargetAtTime(e.engHz, now, 0.3);
+      if (bgmEl) {
+        const targetVol = muted ? 0 : (e.indoor ? 0.24 : 0.35);
+        bgmEl.volume = clamp(targetVol, 0, 1);
+      }
     }
 
     function auSchedule(e, now, until) {
@@ -847,15 +922,20 @@
       try {
         auBuild();
         auCtx();
+        syncBgm();
       } catch (err) {}
     }
 
     ['pointerdown', 'touchend', 'keydown', 'click'].forEach(ev => addEventListener(ev, auStart, { passive: true }));
     if (document.addEventListener) {
       document.addEventListener('visibilitychange', () => {
-        if (!ac) return;
-        if (document.hidden) ac.suspend();
-        else if (!muted) auCtx();
+        if (document.hidden) {
+          bgmEl.pause();
+          if (ac) ac.suspend();
+        } else if (!muted) {
+          syncBgm();
+          if (ac) auCtx();
+        }
       });
     }
 
@@ -1236,12 +1316,15 @@
       }
     ];
 
-    // 챕터 id → 인덱스 (챕터 수가 바뀌어도 로직이 깨지지 않도록 id로 참조)
     const IDX = {};
     S.forEach((c, i) => { IDX[c.id] = i; });
 
-    /* ---------- 스프라이트 그리기 ---------- */
-    function person(x, y, c, d, m) {
+    /* ---------- 스프라이트 그리기 (이미지 우선, 미로드 시 도트 fallback) ---------- */
+    function person(x, y, c, d, m, opts = {}) {
+      const key = getSpriteKey(c, { ...opts, moving: !!m, talking: mode === 'talk' });
+      if (key && SPR[key]) {
+        return drawSprite(SPR[key], x - 11, y + 2, 22, 28, d, m);
+      }
       x = Math.round(x);
       y = Math.round(y);
       const f = m ? (T >> 3) & 1 : 0;
@@ -1257,8 +1340,10 @@
       R(x + (d > 0 ? 2 : -2), y - 19, 1, 2, '#222');
     }
 
-    // 복도 의자에 앉아 두 손을 모으고 기도하는 마야
     function sittingMaya(x, y) {
+      if (SPR.maya_sit) {
+        return drawSprite(SPR.maya_sit, x - 11, y + 2, 22, 26, 1, 0);
+      }
       x = Math.round(x);
       y = Math.round(y);
       R(x - 4, y - 8, 3, 5, ME.l);
@@ -1272,7 +1357,11 @@
       R(x + 2, y - 20, 1, 1, '#222');
     }
 
-    function kid(x, y, c, d, m) {
+    function kid(x, y, c, d, m, opts = {}) {
+      const key = getSpriteKey(c, { ...opts, moving: !!m, talking: mode === 'talk' });
+      if (key && SPR[key]) {
+        return drawSprite(SPR[key], x - 9, y + 2, 18, 22, d, m);
+      }
       x = Math.round(x);
       y = Math.round(y);
       const f = m ? (T >> 3) & 1 : 0;
@@ -1287,6 +1376,9 @@
     }
 
     function dog(x, y, d, m) {
+      if (SPR.char_kong) {
+        return drawSprite(SPR.char_kong, x - 8, y + 1, 16, 14, d, m);
+      }
       x = Math.round(x);
       const f = m ? (T >> 3) & 1 : 0;
       const hx = d > 0 ? x + 4 : x - 8;
@@ -1391,9 +1483,7 @@
       R(x + 3, 45, 16, 4, '#fff');
     }
 
-    // 수술실 앞 복도 소품 (고정된 월드 좌표 x에 배치)
     function surgeryHall(x) {
-      // 수술실 이중문
       R(x + 48, GY - 54, 48, 56, '#7ba396');
       R(x + 51, GY - 51, 20, 53, '#97bfb2');
       R(x + 73, GY - 51, 20, 53, '#97bfb2');
@@ -1402,12 +1492,10 @@
       R(x + 68, GY - 24, 2, 6, '#4a6b60');
       R(x + 74, GY - 24, 2, 6, '#4a6b60');
 
-      // 문 위 붉은색 '수술중' 표시등
       const blink = ((T >> 5) & 1) ? '#e74c3c' : '#c0392b';
       R(x + 56, GY - 67, 32, 9, '#2c2c2c');
       R(x + 58, GY - 65, 28, 5, blink);
 
-      // 복도 대기 의자 (벤치) - 고정 위치
       R(x - 16, FY - 7, 34, 3, '#8a6a43');
       R(x - 14, FY - 4, 2, 6, '#6b4a2f');
       R(x + 14, FY - 4, 2, 6, '#6b4a2f');
@@ -1424,7 +1512,6 @@
       R(x + 3, FY - 18, 14, 5, '#fff');
     }
 
-    // 논 (마을·시골길 배경)
     function paddy() {
       const o = cam;
       R(-o, GY - 9, W, 1, '#a8cf6a');
@@ -1433,7 +1520,6 @@
       for (let k = Math.floor(o / 78); k < o / 78 + 6; k++) R(k * 78 + 10 - o, GY - 6, 22, 2, '#a8d8e0');
     }
 
-    // 멀리 보이는 고상가옥
     function stilt(x) {
       const y = GY - 8;
       R(x, y - 10, 2, 10, '#6b4a2f');
@@ -1444,7 +1530,6 @@
       R(x + 6, y - 16, 5, 6, '#5a3d28');
     }
 
-    // 전봇대와 전선
     function poles(xs) {
       const o = cam;
       xs.forEach(wx => {
@@ -1477,7 +1562,6 @@
       }
     }
 
-    // 비 온 뒤 진흙길
     function puddles() {
       const o = cam;
       R(-o, GY + 12, W, 2, 'rgba(0, 0, 0, 0.12)');
@@ -1488,7 +1572,6 @@
       }
     }
 
-    // 프놈펜 외곽 상점가
     function shops() {
       const o = cam * 0.75;
       const cols = ['#d9c9a6', '#cfa98a', '#b9c9c4', '#e0cf9c', '#c9b0a0'];
@@ -1516,7 +1599,6 @@
       R(x + 8, GY - 30, 2, 6, '#fff');
     }
 
-    // 약장수 천막
     function tent(x) {
       for (let k = 0; k < 15; k++) R(x - 30 + k * 4, 84, 4, 8, k % 2 ? '#f3efe0' : '#c0392b');
       R(x - 30, 92, 60, 1, '#00000033');
@@ -1593,7 +1675,6 @@
         flowerbed(584 - o, 50);
         palm(780 - o);
       } else if (p === 's') {
-        // 수술실 문과 의자를 고정 좌표(surgeryX)에 그림
         surgeryHall(surgeryX - o);
       } else if (p === 'c') {
         cab(150 - o);
@@ -1605,7 +1686,7 @@
       }
     }
 
-    /* ---------- 배경 렌더링 (경과 시간에 따른 하늘·해·달·구름 변화) ---------- */
+    /* ---------- 배경 렌더링 ---------- */
     const hx = c => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
     const mix = (a, b, t) => {
       const A = hx(a), B = hx(b);
@@ -1613,10 +1694,9 @@
     };
     const lerp = (a, b, t) => a + (b - a) * t;
     const NOAMB = [0, 0, 0, 0];
-    let amb = NOAMB;   // 장면 전체에 덮는 시간대 색조 [r, g, b, alpha]
-    let nightF = 0;    // 0=낮, 1=밤
+    let amb = NOAMB;
+    let nightF = 0;
 
-    // 시간(분)별 하늘 키프레임. top/bot이 null이면 챕터 테마의 낮 하늘색을 사용
     const TL = [
       { t: 0, top: '#5a68a8', bot: '#f7b58b', amb: [40, 30, 90, 0.1] },
       { t: 100, top: null, bot: null, amb: [0, 0, 0, 0] },
@@ -1791,7 +1871,6 @@
       woods(0.25, 34, 1.1, GY - 8, th.ft, th.far, 1);
       woods(0.55, 58, 1.6, GY + 1, th.tr, th.mid, 5);
 
-      // 새벽·아침 안개
       const mist = 0.05 + 0.2 * st.warm * (st.t < 100 ? 1 : 0);
       for (let j = 0; j < 6; j++) {
         g.fillStyle = 'rgba(255, 238, 220, ' + (mist * (j + 1) / 6).toFixed(3) + ')';
@@ -1810,7 +1889,6 @@
       }
     }
 
-    // 복도 한 칸(기둥 + 아치 벽감 + 장식 + 조명). kind 0=액자, 1=창문, 2=게시판
     function bay(th, bx, kind, full, content) {
       const wl = th.wall, wd = th.wd;
       const dk = mix(wd, '#000000', 0.18);
@@ -1822,7 +1900,6 @@
           R(bx + 47 - hw, y, hw * 2, 1, rc);
         }
         if (!content) {
-          // 캐비닛·표지판과 겹치는 칸은 벽감만 그림
         } else if (kind === 0) {
           R(bx + 33, 44, 28, 22, '#8a6a43');
           R(bx + 35, 46, 24, 18, '#a9c4cf');
@@ -1851,15 +1928,12 @@
           R(bx + 49, 48, 2, 2, '#c0392b');
         }
       }
-      // 기둥
       R(bx, 11, 7, GY - 41, mix(wd, '#ffffff', 0.15));
       R(bx - 1, 11, 9, 3, dk);
       R(bx - 1, GY - 33, 9, 3, dk);
-      // 벽등
       R(bx + 1, 46, 5, 7, '#f3d98a');
       R(bx + 2, 44, 3, 2, dk);
       disc(bx + 3, 49, 8, 'rgba(255, 230, 150, 0.16)');
-      // 천장 조명
       R(bx + 47, 11, 1, 13, '#4a4a4a');
       R(bx + 41, 24, 13, 4, '#f6e4a2');
       R(bx + 43, 28, 9, 1, '#fff6c8');
@@ -1914,7 +1988,6 @@
       const bob = Math.round(Math.sin(T / 12) * 2);
 
       if (cutScene === 'surgery') {
-        // 대사 중에는 의자에 앉아 있고, 대사가 끝나면(mode === 'walk') 일어나서 이동 가능
         if (mode === 'talk') {
           sittingMaya(surgeryX - o, FY);
         } else {
@@ -1927,13 +2000,14 @@
         person(px - o, FY, ME, 1, 0);
       } else if (cutScene === 'epilogue_hosp') {
         dog(px - 22 - o, FY, 1, 0);
-        person(px - o, FY, NURSE_MAYA, 1, 0);
+        person(px - o, FY, NURSE_MAYA, 1, 0, { isNurseMaya: true });
       } else {
         S[idx].n.forEach((n, i) => {
           if (n.q && !F[n.q]) return;
           if (n.j && dn[i] && F.family) return;
           if (idx === IDX.recover && i === 0) return;
-          (n.c === DA ? kid : person)(n.x - o, FY, n.c, px < n.x ? -1 : 1, 0);
+          const isSurprised = n.c === DA && hp <= 2;
+          (n.c === DA ? kid : person)(n.x - o, FY, n.c, px < n.x ? -1 : 1, 0, { surprised: isSurprised });
           if (!dn[i] && mode !== 'fade') {
             R(n.x - o - 1, FY - 36 + bob, 2, 5, '#ffe58a');
             R(n.x - o - 1, FY - 29 + bob, 2, 2, '#ffe58a');
@@ -1942,8 +2016,12 @@
 
         if (idx === IDX.recover) {
           if (!dn[0]) {
-            R(362 - o, FY - 21, 8, 6, SK);
-            R(362 - o, FY - 23, 8, 3, '#2a1f2d');
+            if (SPR.dara_sit) {
+              drawSprite(SPR.dara_sit, 355 - o, FY + 1, 18, 18, 1, 0);
+            } else {
+              R(362 - o, FY - 21, 8, 6, SK);
+              R(362 - o, FY - 23, 8, 3, '#2a1f2d');
+            }
             if (mode !== 'fade') {
               R(365 - o, FY - 34 + bob, 2, 5, '#ffe58a');
               R(365 - o, FY - 27 + bob, 2, 2, '#ffe58a');
@@ -1959,10 +2037,10 @@
               const d = px > pos[k] ? 1 : -1;
               if (k === 'g') dog(pos[k] - o, FY, d, mv);
               else if (k === 'c') person(pos[k] - o, FY, CH, d, mv);
-              else kid(pos[k] - o, FY, k === 'd' ? DA : BI, d, mv);
+              else kid(pos[k] - o, FY, k === 'd' ? DA : BI, d, mv, { surprised: k === 'd' && hp <= 2 });
             }
           }
-          person(px - o, FY, ME, dir, mv);
+          person(px - o, FY, ME, dir, mv, { surprised: hp <= 1 });
         } else {
           vehicle();
         }
@@ -2141,7 +2219,7 @@
 
       if (bt.includes('수술실 불이 켜지고')) {
         cutScene = 'surgery';
-        surgeryX = px; // 수술실 문과 의자 위치를 현재 좌표에 고정
+        surgeryX = px;
         $('loc').textContent = '📍 헤브론의료원 · 수술실 앞 복도';
         $('sp').textContent = '수술 대기';
         $('tt').textContent = '수술이 무사히 끝나기를 간절히 기다립니다.';
@@ -2384,6 +2462,7 @@
         '여정 시작하기',
         () => {
           sfx('pick');
+          syncBgm();
           mode = 'walk';
         }
       );
@@ -2525,3 +2604,10 @@
   </script>
 </body>
 </html>
+```[cite: 42, 43, 44, 45, 46]
+
+### 조정할 수 있는 부분
+* **캐릭터 크기/위치**: 화면에 출력되는 캐릭터 크기가 너무 작거나 크다면 `drawSprite` 호출부의 가로·세로 값(`22, 28`, `18, 22`)을 취향에 맞게 조절해 주세요[cite: 46].
+* **배경음 볼륨 및 기존 신스 배경음**: `bgmEl.volume` 기본값은 `0.35`이며, `sound.wav`만 단독으로 틀고 싶다면 `auSchedule`에서 `run('bgm', true, ...)` 줄을 지우시면 됩니다[cite: 44, 46].
+
+적용해 보신 뒤 캐릭터 비율이나 소리 밸런스에서 손볼 부분이 있으면 편하게 말씀해 주세요!
