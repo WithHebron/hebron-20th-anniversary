@@ -483,16 +483,17 @@
   const drawH = targetH;
   const drawW = Math.round(drawH * ratio);
 
-  const idleBob = Math.sin(T * 0.08) * 1.2;
-  const walkBob = m ? Math.abs(Math.sin(T * 0.25)) * 3.5 : 0;
-  const talkBob = talking ? Math.abs(Math.sin(T * 0.45)) * 2.0 : 0;
+  const idleBob = Math.sin(T * 0.08) * 0.8;
+  const walkBob = m ? Math.abs(Math.sin(T * 0.25)) * 2.5 : 0;
+  const talkBob = talking ? Math.abs(Math.sin(T * 0.45)) * 1.5 : 0;
   const bob = idleBob + walkBob + talkBob;
 
   const dx = Math.round(x - drawW / 2);
   const dy = Math.round(y - drawH - bob);
 
   g.save();
-  g.imageSmoothingEnabled = true;
+  // 배경이 도트라면 false, 일러스트/고해상도 선화 느낌을 살리려면 true로 테스트해 보세요
+  g.imageSmoothingEnabled = false;
   if (d < 0) {
     g.translate(dx + drawW, dy);
     g.scale(-1, 1);
@@ -1331,77 +1332,77 @@
     S.forEach((c, i) => { IDX[c.id] = i; });
 
     /* ---------- 스프라이트 그리기 (이미지 우선, 미로드 시 도트 fallback) ---------- */
-    function person(x, y, c, d, m, opts = {}) {
-      const key = getSpriteKey(c, { ...opts, moving: !!m, talking: mode === 'talk' });
-      if (key && SPR[key]) {
-        return drawSprite(SPR[key], x - 11, y + 2, 22, 28, d, m);
-      }
-      x = Math.round(x);
-      y = Math.round(y);
-      const f = m ? (T >> 3) & 1 : 0;
-      R(x - 4, y - 6 + f, 3, 6 - f, c.l);
-      R(x + 1, y - 5 - f, 3, 5 + f, c.l);
-      R(x - 4, y - 15, 9, 10, c.t);
-      R(x - 4, y - 9, 9, 5, c.b);
-      R(x - 6, y - 14, 2, 7, c.t);
-      R(x + 5, y - 14, 2, 7, c.t);
-      R(x - 4, y - 22, 9, 8, SK);
-      R(x - 5, y - 24, 11, 4, c.h);
-      R(d > 0 ? x - 5 : x + 3, y - 22, 3, 9, c.h);
-      R(x + (d > 0 ? 2 : -2), y - 19, 1, 2, '#222');
-    }
+function person(x, y, c, d, m, opts = {}) {
+  const key = getSpriteKey(c, { ...opts, moving: !!m, talking: mode === 'talk' });
+  if (key && SPR[key]) {
+    return drawSprite(SPR[key], x, y + 2, 34, 44, d, m, mode === 'talk');
+  }
+  x = Math.round(x);
+  y = Math.round(y);
+  const f = m ? (T >> 3) & 1 : 0;
+  R(x - 4, y - 6 + f, 3, 6 - f, c.l);
+  R(x + 1, y - 5 - f, 3, 5 + f, c.l);
+  R(x - 4, y - 15, 9, 10, c.t);
+  R(x - 4, y - 9, 9, 5, c.b);
+  R(x - 6, y - 14, 2, 7, c.t);
+  R(x + 5, y - 14, 2, 7, c.t);
+  R(x - 4, y - 22, 9, 8, SK);
+  R(x - 5, y - 24, 11, 4, c.h);
+  R(d > 0 ? x - 5 : x + 3, y - 22, 3, 9, c.h);
+  R(x + (d > 0 ? 2 : -2), y - 19, 1, 2, '#222');
+}
 
-    function sittingMaya(x, y) {
-      if (SPR.maya_sit) {
-        return drawSprite(SPR.maya_sit, x - 11, y + 2, 22, 26, 1, 0);
-      }
-      x = Math.round(x);
-      y = Math.round(y);
-      R(x - 4, y - 8, 3, 5, ME.l);
-      R(x + 1, y - 8, 3, 5, ME.l);
-      R(x - 4, y - 16, 9, 9, ME.t);
-      R(x - 4, y - 11, 9, 4, ME.b);
-      R(x - 2, y - 14, 5, 3, SK);
-      R(x - 4, y - 23, 9, 7, SK);
-      R(x - 5, y - 25, 11, 4, ME.h);
-      R(x - 5, y - 23, 3, 8, ME.h);
-      R(x + 2, y - 20, 1, 1, '#222');
-    }
+function sittingMaya(x, y) {
+  if (SPR.maya_sit) {
+    return drawSprite(SPR.maya_sit, x, y + 2, 34, 40, 1, 0, mode === 'talk');
+  }
+  x = Math.round(x);
+  y = Math.round(y);
+  R(x - 4, y - 8, 3, 5, ME.l);
+  R(x + 1, y - 8, 3, 5, ME.l);
+  R(x - 4, y - 16, 9, 9, ME.t);
+  R(x - 4, y - 11, 9, 4, ME.b);
+  R(x - 2, y - 14, 5, 3, SK);
+  R(x - 4, y - 23, 9, 7, SK);
+  R(x - 5, y - 25, 11, 4, ME.h);
+  R(x - 5, y - 23, 3, 8, ME.h);
+  R(x + 2, y - 20, 1, 1, '#222');
+}
 
-    function kid(x, y, c, d, m, opts = {}) {
-      const key = getSpriteKey(c, { ...opts, moving: !!m, talking: mode === 'talk' });
-      if (key && SPR[key]) {
-        return drawSprite(SPR[key], x - 9, y + 2, 18, 22, d, m);
-      }
-      x = Math.round(x);
-      y = Math.round(y);
-      const f = m ? (T >> 3) & 1 : 0;
-      const sk = c === DA && hp <= 2 ? '#d9e2ec' : SK;
-      R(x - 3, y - 4 + f, 2, 4 - f, c.l);
-      R(x + 1, y - 3 - f, 2, 3 + f, c.l);
-      R(x - 3, y - 10, 7, 7, c.t);
-      R(x - 3, y - 6, 7, 3, c.b);
-      R(x - 3, y - 16, 7, 6, sk);
-      R(x - 4, y - 17, 9, 3, c.h);
-      R(x + (d > 0 ? 1 : -2), y - 13, 1, 2, '#222');
-    }
+function kid(x, y, c, d, m, opts = {}) {
+  const key = getSpriteKey(c, { ...opts, moving: !!m, talking: mode === 'talk' });
+  if (key && SPR[key]) {
+    return drawSprite(SPR[key], x, y + 2, 28, 34, d, m, mode === 'talk');
+  }
+  x = Math.round(x);
+  y = Math.round(y);
+  const f = m ? (T >> 3) & 1 : 0;
+  const sk = c === DA && hp <= 2 ? '#d9e2ec' : SK;
+  R(x - 3, y - 4 + f, 2, 4 - f, c.l);
+  R(x + 1, y - 3 - f, 2, 3 + f, c.l);
+  R(x - 3, y - 10, 7, 7, c.t);
+  R(x - 3, y - 6, 7, 3, c.b);
+  R(x - 3, y - 16, 7, 6, sk);
+  R(x - 4, y - 17, 9, 3, c.h);
+  R(x + (d > 0 ? 1 : -2), y - 13, 1, 2, '#222');
+}
 
-    function dog(x, y, d, m) {
-      if (SPR.char_kong) {
-        return drawSprite(SPR.char_kong, x - 8, y + 1, 16, 14, d, m);
-      }
-      x = Math.round(x);
-      const f = m ? (T >> 3) & 1 : 0;
-      const hx = d > 0 ? x + 4 : x - 8;
-      const tx = d > 0 ? x - 8 : x + 5;
-      R(x - 5, y - 7, 10, 5, '#b98b55');
-      R(hx, y - 10, 5, 5, '#b98b55');
-      R(hx + (d > 0 ? 0 : 3), y - 10, 2, 4, '#7a5632');
-      R(d > 0 ? hx + 3 : hx + 1, y - 8, 1, 1, '#222');
-      R(tx, y - 9 - f, 3, 3, '#b98b55');
-      R(x - 4, y - 2, 2, 2, '#7a5632');
-      R(x + 2, y - 2, 2, 2, '#7a5632');
-    }
+function dog(x, y, d, m) {
+  if (SPR.char_kong) {
+    return drawSprite(SPR.char_kong, x, y + 1, 26, 22, d, m, false);
+  }
+  x = Math.round(x);
+  const f = m ? (T >> 3) & 1 : 0;
+  const hx = d > 0 ? x + 4 : x - 8;
+  const tx = d > 0 ? x - 8 : x + 5;
+  R(x - 5, y - 7, 10, 5, '#b98b55');
+  R(hx, y - 10, 5, 5, '#b98b55');
+  R(hx + (d > 0 ? 0 : 3), y - 10, 2, 4, '#7a5632');
+  R(d > 0 ? hx + 3 : hx + 1, y - 8, 1, 1, '#222');
+  R(tx, y - 9 - f, 3, 3, '#b98b55');
+  R(x - 4, y - 2, 2, 2, '#7a5632');
+  R(x + 2, y - 2, 2, 2, '#7a5632');
+}
 
     function vehicle() {
       const x = Math.round(vx - cam);
