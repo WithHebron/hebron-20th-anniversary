@@ -714,23 +714,23 @@
     }
 
     function vRooster(t) {
-      const o = ac.createOscillator(), lp = c.createBiquadFilter(), gn = ac.createGain();
-      const fs = [380, 640, 560, 720, 520, 330], ds = [0, 0.18, 0.45, 0.7, 1.05, 1.5];
-      o.type = 'sawtooth';
-      lp.type = 'lowpass';
-      lp.frequency.value = 1400;
-      o.frequency.setValueAtTime(fs[0], t);
-      for (let i = 1; i < fs.length; i++) o.frequency.linearRampToValueAtTime(fs[i], t + ds[i]);
-      gn.gain.setValueAtTime(0.0001, t);
-      gn.gain.linearRampToValueAtTime(0.8, t + 0.06);
-      gn.gain.setValueAtTime(0.8, t + 1.1);
-      gn.gain.linearRampToValueAtTime(0.0001, t + 1.6);
-      o.connect(lp);
-      lp.connect(gn);
-      gn.connect(AU.L.birds);
-      o.start(t);
-      o.stop(t + 1.7);
-    }
+  const o = ac.createOscillator(), lp = ac.createBiquadFilter(), gn = ac.createGain();
+  const fs = [380, 640, 560, 720, 520, 330], ds = [0, 0.18, 0.45, 0.7, 1.05, 1.5];
+  o.type = 'sawtooth';
+  lp.type = 'lowpass';
+  lp.frequency.value = 1400;
+  o.frequency.setValueAtTime(fs[0], t);
+  for (let i = 1; i < fs.length; i++) o.frequency.linearRampToValueAtTime(fs[i], t + ds[i]);
+  gn.gain.setValueAtTime(0.0001, t);
+  gn.gain.linearRampToValueAtTime(0.8, t + 0.06);
+  gn.gain.setValueAtTime(0.8, t + 1.1);
+  gn.gain.linearRampToValueAtTime(0.0001, t + 1.6);
+  o.connect(lp);
+  lp.connect(gn);
+  gn.connect(AU.L.birds);
+  o.start(t);
+  o.stop(t + 1.7);
+}
 
     function vCricket(t) {
       const o = ac.createOscillator(), gn = ac.createGain();
