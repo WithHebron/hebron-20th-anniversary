@@ -483,16 +483,16 @@
   const drawH = targetH;
   const drawW = Math.round(drawH * ratio);
 
-  const idleBob = Math.sin(T * 0.08) * 0.8;
-  const walkBob = m ? Math.abs(Math.sin(T * 0.25)) * 2.5 : 0;
-  const talkBob = talking ? Math.abs(Math.sin(T * 0.45)) * 1.5 : 0;
+  // 대화 중에는 빠르게 흔들리지 않도록 아주 잔잔하게만 처리
+  const idleBob = m ? 0 : Math.sin(T * 0.04) * 0.35;
+  const walkBob = m ? Math.abs(Math.sin(T * 0.22)) * 2.0 : 0;
+  const talkBob = talking ? Math.sin(T * 0.12) * 0.4 : 0;
   const bob = idleBob + walkBob + talkBob;
 
   const dx = Math.round(x - drawW / 2);
   const dy = Math.round(y - drawH - bob);
 
   g.save();
-  // 배경이 도트라면 false, 일러스트/고해상도 선화 느낌을 살리려면 true로 테스트해 보세요
   g.imageSmoothingEnabled = false;
   if (d < 0) {
     g.translate(dx + drawW, dy);
