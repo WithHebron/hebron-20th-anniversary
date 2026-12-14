@@ -476,22 +476,33 @@
       return null;
     }
 
-    function drawSprite(img, x, y, targetW, targetH, d, m) {
-      const bob = m ? Math.abs(Math.sin(T / 5)) * 2 : 0;
-      const dx = Math.round(x);
-      const dy = Math.round(y - targetH - bob);
-      g.save();
-      if (d < 0) {
-        g.translate(dx + targetW, dy);
-        g.scale(-1, 1);
-        g.drawImage(img, 0, 0, targetW, targetH);
-      } else {
-        g.drawImage(img, dx, dy, targetW, targetH);
-      }
-      g.restore();
-      return true;
-    }
+    function drawSprite(img, x, y, targetW, targetH, d, m, talking = false) {
+  const ratio = img.naturalWidth && img.naturalHeight
+    ? img.naturalWidth / img.naturalHeight
+    : targetW / targetH;
+  const drawH = targetH;
+  const drawW = Math.round(drawH * ratio);
 
+  const idleBob = Math.sin(T * 0.08) * 1.2;
+  const walkBob = m ? Math.abs(Math.sin(T * 0.25)) * 3.5 : 0;
+  const talkBob = talking ? Math.abs(Math.sin(T * 0.45)) * 2.0 : 0;
+  const bob = idleBob + walkBob + talkBob;
+
+  const dx = Math.round(x - drawW / 2);
+  const dy = Math.round(y - drawH - bob);
+
+  g.save();
+  g.imageSmoothingEnabled = true;
+  if (d < 0) {
+    g.translate(dx + drawW, dy);
+    g.scale(-1, 1);
+    g.drawImage(img, 0, 0, drawW, drawH);
+  } else {
+    g.drawImage(img, dx, dy, drawW, drawH);
+  }
+  g.restore();
+  return true;
+}
     /* ---------- 배경음악 (assets/audio/sound.wav) & 효과음 ---------- */
     let ac = null, muted = 0;
     const bgmEl = $('bgmAudio');
