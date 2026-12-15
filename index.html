@@ -2170,15 +2170,22 @@
         dog(px - 28 - o, FY, 1, 0);
         person(px - o, FY, NURSE_MAYA, 1, 0, { isNurseMaya: true });
       } else {
+        const drawExclAbove = (sx, topY) => {
+          const y0 = Math.round(topY - 12 + bob);
+          R(sx - 1, y0, 3, 6, '#ffe58a');
+          R(sx - 1, y0 + 8, 3, 2, '#ffe58a');
+        };
+
         S[idx].n.forEach((n, i) => {
           if (n.q && !F[n.q]) return;
           if (n.j && dn[i] && F.family) return;
           if (idx === IDX.recover && i === 0) return;
           const isSurprised = n.c === DA && hp <= 2;
-          (n.c === DA ? kid : person)(n.x - o, FY, n.c, px < n.x ? -1 : 1, 0, { surprised: isSurprised });
+          const isKid = n.c === DA;
+          const charH = isKid ? 42 : 56;
+          (isKid ? kid : person)(n.x - o, FY, n.c, px < n.x ? -1 : 1, 0, { surprised: isSurprised });
           if (!dn[i] && mode !== 'fade') {
-            R(n.x - o - 1, FY - 46 + bob, 3, 6, '#ffe58a');
-            R(n.x - o - 1, FY - 38 + bob, 3, 2, '#ffe58a');
+            drawExclAbove(n.x - o, FY - charH);
           }
         });
 
@@ -2186,13 +2193,11 @@
           if (!dn[0]) {
             if (SPR.dara_sit) {
               drawSprite(SPR.dara_sit, 460 - o, FY + 1, 22, 22, 1, 0);
+              if (mode !== 'fade') drawExclAbove(460 - o, FY - 21);
             } else {
               R(468 - o, FY - 26, 10, 8, SK);
               R(468 - o, FY - 29, 10, 4, '#2a1f2d');
-            }
-            if (mode !== 'fade') {
-              R(472 - o, FY - 42 + bob, 3, 6, '#ffe58a');
-              R(472 - o, FY - 34 + bob, 3, 2, '#ffe58a');
+              if (mode !== 'fade') drawExclAbove(473 - o, FY - 29);
             }
           } else {
             kid(540 - o, FY, DA, px < 540 ? -1 : 1, 0);
@@ -2268,6 +2273,7 @@
     const has = k => {
       if (k === 'd') return idx > IDX.yard && idx <= IDX.exam && cutScene !== 'surgery';
       if (k === 'g') return idx <= IDX.fork;
+      if (k === 'b') return !!F.family && (idx === IDX.road || idx === IDX.fork);
       return !!F.family && (idx === IDX.road || idx === IDX.fork);
     };
 
@@ -2352,7 +2358,7 @@
       $('co').textContent = '동행 · ' + ([
         has('d') && '🧒 다라',
         has('g') && '🐕 콩',
-        has('c') && '👩‍👦 찬타 모자'
+        has('c') && (has('b') ? '👩‍👦 찬타·비레악' : '👩‍👦 찬타 모자')
       ].filter(Boolean).join(' · ') || '없음');
 
       updateClock();
